@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#f1f5f9">
+    <title>电量换算器</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='6' y='20' width='44' height='24' rx='5' fill='%23fff' stroke='%231e293b' stroke-width='3'/%3E%3Crect x='50' y='26' width='6' height='12' rx='2' fill='%231e293b'/%3E%3Crect x='11' y='25' width='26' height='14' rx='2' fill='%2322c55e'/%3E%3C/svg%3E">
+
+    <!-- 在渲染前确定主题,避免深色用户看到白屏闪烁 -->
+    <script>
+    (function () {
+        var mode = 'auto';
+        try { mode = localStorage.getItem('themeMode') || 'auto'; } catch (e) {}
+        var sysDark = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
+        var t = mode === 'auto' ? (sysDark ? 'dark' : 'light') : mode;
+        document.documentElement.setAttribute('data-theme', t);
+        document.documentElement.setAttribute('data-theme-mode', mode);
+    })();
+    </script>
+
+    <style>
+        /* ================= 主题变量 ================= */
+        :root {
+            color-scheme: light;
+            --primary: #2563eb;
+            --primary-soft: rgba(37, 99, 235, 0.12);
+            --bg: #f1f5f9;
+            --glow-1: rgba(99, 102, 241, 0.22);
+            --glow-2: rgba(14, 165, 233, 0.20);
+            --card: rgba(255, 255, 255, 0.82);
+            --card-border: rgba(255, 255, 255, 0.9);
+            --shadow: 0 30px 70px -20px rgba(15, 23, 42, 0.22), 0 2px 8px rgba(15, 23, 42, 0.05);
+            --text: #0f172a;
+            --muted: #64748b;
+            --faint: #94a3b8;
+            --border: #e2e8f0;
+            --field: #ffffff;
+            --panel: rgba(241, 245, 249, 0.75);
+            --tile: #ffffff;
+            --seg: #e9eef5;
+            --seg-active: #ffffff;
+            --batt-line: #1e293b;
+            --batt-bg: #ffffff;
+            --idle: #cbd5e1;
+            --danger: #dc2626;
+            --warn-bg: #fffbeb; --warn-text: #92400e; --warn-border: #fde68a;
+            --err-bg: #fef2f2;  --err-text: #991b1b;  --err-border: #fecaca;
+            --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+        }
+        [data-theme="dark"] {
+            color-scheme: dark;
+            --primary: #60a5fa;
+            --primary-soft: rgba(96, 165, 250, 0.16);
+            --bg: #080d1a;
+            --glow-1: rgba(99, 102, 241, 0.20);
+            --glow-2: rgba(14, 165, 233, 0.14);
+            --card: rgba(17, 24, 39, 0.78);
+            --card-border: rgba(255, 255, 255, 0.07);
+            --shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.02);
+            --text: #e5e7eb;
+            --muted: #94a3b8;
+            --faint: #64748b;
+            --border: #263042;
+            --field: #0f172a;
+            --panel: rgba(15, 23, 42, 0.6);
+            --tile: #111a2e;
+            --seg: #0f172a;
+            --seg-active: #1e293b;
+            --batt-line: #e2e8f0;
+            --batt-bg: #0f172a;
+            --idle: #334155;
+            --danger: #f87171;
+            --warn-bg: rgba(245, 158, 11, 0.10); --warn-text: #fcd34d; --warn-border: rgba(245, 158, 11, 0.30);
+            --err-bg: rgba(239, 68, 68, 0.10);   --err-text: #fca5a5;  --err-border: rgba(239, 68, 68, 0.30);
+            --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+        }
+
+        /* ================= 基础 ================= */
+        * { box-sizing: border-box; }
+        html { -webkit-text-size-adjust: 100%; }
+        body {
+            margin: 0; padding: 24px 16px; min-height: 100vh;
+            display: flex; justify-content: center; align-items: center;
+            font-family: 'Segoe UI', system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            color: var(--text);
+            background:
+                radial-gradient(circle at 12% 8%, var(--glow-1), transparent 45%),
+                radial-gradient(circle at 88% 92%, var(--glow-2), transparent 45%),
+                var(--bg);
+            background-attachment: fixed;
+            transition: background-color .3s, color .3s;
+        }
+
+        .card {
+            width: 100%; max-width: 600px; padding: 28px;
+            background: var(--card);
+            border: 1px solid var(--card-border);
+            border-radius: 28px;
+            box-shadow: var(--shadow);
+            -webkit-backdrop-filter: blur(18px) saturate(1.4);
+            backdrop-filter: blur(18px) saturate(1.4);
+            animation: rise .6s cubic-bezier(.22, 1, .36, 1) both;
+            transition: background-color .3s, border-color .3s, box-shadow .3s;
+        }
+        @keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+
+        /* ================= 顶栏(位于卡片内部) ================= */
+        .topbar {
+            display: flex; align-items: center; justify-content: space-between;
+            margin-bottom: 22px;
+        }
+        .brand { display: flex; align-items: center; gap: 12px; }
+        .brand-logo {
+            width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
+            background: linear-gradient(135deg, #3b82f6, #6366f1); color: #fff;
+            box-shadow: 0 8px 18px -6px rgba(79, 70, 229, 0.6);
+            text-decoration: none; cursor: pointer;
+        }
+        .brand-logo svg { width: 22px; height: 22px; }
+        .brand-name { font-size: 16px; font-weight: 800; line-height: 1.2; letter-spacing: .2px; }
+        .brand-sub { font-size: 12px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+        .topbar-actions { display: flex; align-items: center; gap: 10px; }
+
+        .theme-btn {
+            width: 42px; height: 42px; border-radius: 14px; cursor: pointer;
+            display: grid; place-items: center; padding: 0;
+            border: 1px solid var(--border); background: var(--field); color: var(--text);
+            transition: transform .2s, border-color .2s, background-color .3s, color .3s;
+        }
+        .theme-btn:hover { transform: translateY(-1px); border-color: var(--primary); }
+        .theme-btn:active { transform: scale(.94); }
+        .theme-btn:focus-visible { outline: 3px solid var(--primary-soft); border-color: var(--primary); }
+        .theme-btn.active { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
+        .theme-btn svg { width: 20px; height: 20px; grid-area: 1 / 1; transition: transform .5s cubic-bezier(.22, 1, .36, 1), opacity .3s; }
+        .theme-btn .i-sun  { opacity: 0; transform: rotate(-90deg) scale(.5); }
+        .theme-btn .i-moon { opacity: 1; transform: none; }
+        .theme-btn .i-auto { opacity: 0; transform: rotate(90deg) scale(.5); }
+        [data-theme="dark"] .theme-btn .i-sun  { opacity: 1; transform: none; color: #fbbf24; }
+        [data-theme="dark"] .theme-btn .i-moon { opacity: 0; transform: rotate(90deg) scale(.5); }
+        [data-theme-mode="auto"] .theme-btn .i-moon,
+        [data-theme-mode="auto"] .theme-btn .i-sun { opacity: 0; transform: rotate(90deg) scale(.5); }
+        [data-theme-mode="auto"] .theme-btn .i-auto { opacity: 1; transform: none; color: var(--primary); }
+
+        /* ================= 电池展示 ================= */
+        .battery-view { display: flex; flex-direction: column; align-items: center; margin: 6px 0 28px; }
+        .battery-row { display: flex; align-items: center; }
+        .battery-outer {
+            width: 220px; max-width: calc(100vw - 130px); height: 96px; padding: 6px;
+            border: 5px solid var(--batt-line); border-radius: 22px; background: var(--batt-bg);
+            transition: border-color .3s, background-color .3s;
+        }
+        .battery-inner {
+            position: relative; height: 100%; width: 0%; overflow: hidden;
+            background: var(--idle); color: transparent;
+            border-radius: 12px;
+            box-shadow: 0 0 22px -4px currentColor;
+            transition: width .8s cubic-bezier(.22, 1, .36, 1), background-color .5s, color .5s;
+        }
+        .battery-inner::after {
+            content: ''; position: absolute; inset: 0;
+            background: linear-gradient(180deg, rgba(255,255,255,.38) 0%, rgba(255,255,255,0) 55%, rgba(0,0,0,.08) 100%);
+        }
+        .battery-cap { width: 12px; height: 38px; margin-left: 3px; background: var(--batt-line); border-radius: 0 8px 8px 0; transition: background-color .3s; }
+        .percentage {
+            margin-top: 14px; font-size: 60px; font-weight: 900; line-height: 1.05; letter-spacing: -2px;
+            font-variant-numeric: tabular-nums; color: var(--text);
+        }
+        .status {
+            margin-top: 8px; padding: 5px 14px; border-radius: 999px;
+            font-size: 13px; font-weight: 700; color: var(--faint);
+            background: var(--panel); border: 1px solid var(--border);
+            transition: color .4s, background-color .3s, border-color .3s;
+        }
+
+        /* ================= 表单 ================= */
+        .section { margin-bottom: 20px; }
+        .field-label {
+            display: block; margin-bottom: 8px;
+            font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .6px;
+        }
+
+        .segmented {
+            position: relative; display: grid; grid-template-columns: repeat(3, 1fr);
+            padding: 4px; border-radius: 16px; background: var(--seg);
+            touch-action: pan-y; user-select: none; -webkit-user-select: none;
+            transition: background-color .3s;
+        }
+        .seg-indicator {
+            position: absolute; top: 4px; bottom: 4px; left: 4px;
+            width: calc((100% - 8px) / 3); border-radius: 12px;
+            background: var(--seg-active);
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.12);
+            transform: translateX(calc(var(--idx, 1) * 100%));
+            transition: transform .35s cubic-bezier(.22, 1, .36, 1), background-color .3s;
+        }
+        .mode-btn {
+            position: relative; z-index: 1; padding: 10px 4px; border: 0; background: none; cursor: pointer;
+            display: flex; flex-direction: column; align-items: center; gap: 2px;
+            font: inherit; font-size: 14px; font-weight: 700; color: var(--muted);
+            border-radius: 12px; transition: color .25s;
+        }
+        .mode-btn small { font-size: 11px; font-weight: 500; opacity: .8; }
+        .mode-btn.active { color: var(--primary); }
+        .mode-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+        select, input[type="number"] {
+            width: 100%; padding: 13px 14px; font: inherit; font-size: 16px; color: var(--text);
+            background: var(--field); border: 1.5px solid var(--border); border-radius: 14px; outline: none;
+            transition: border-color .2s, box-shadow .2s, background-color .3s, color .3s;
+        }
+        select {
+            appearance: none; -webkit-appearance: none; cursor: pointer; padding-right: 42px;
+            background-image: var(--select-arrow); background-repeat: no-repeat; background-position: right 14px center;
+        }
+        select:hover, input[type="number"]:hover { border-color: var(--faint); }
+        select:focus, input[type="number"]:focus { border-color: var(--primary); box-shadow: 0 0 0 4px var(--primary-soft); }
+        input[type="number"]:disabled { opacity: .5; cursor: not-allowed; background: var(--panel); }
+        input::placeholder { color: var(--faint); }
+        input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+        input[type="number"]::-webkit-outer-spin-button,
+        input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+        .field { position: relative; }
+        .field input[type="number"] { padding-right: 38px; }
+        .unit { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 13px; font-weight: 700; color: var(--faint); pointer-events: none; }
+
+        .hint { margin-top: 10px; font-size: 12px; line-height: 1.6; color: var(--faint); }
+        .custom-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+        .lab-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+        .highlight-field input[type="number"] { border-color: #7cb3fc; background: rgba(124, 179, 252, 0.14); font-weight: 700; }
+        [data-theme="dark"] .highlight-field input[type="number"] { border-color: #3b82f6; background: rgba(96, 165, 250, 0.10); }
+
+        /* ================= 提示条 ================= */
+        .msg { display: none; margin-top: 16px; padding: 12px 14px; border-radius: 14px; font-size: 13px; line-height: 1.6; white-space: pre-line; }
+        .msg.warn { background: var(--warn-bg); color: var(--warn-text); border: 1px solid var(--warn-border); }
+        .msg.err  { background: var(--err-bg);  color: var(--err-text);  border: 1px solid var(--err-border); }
+
+        /* ================= 摘要面板 ================= */
+        .info-panel {
+            margin-top: 22px; padding: 18px; border-radius: 20px;
+            background: var(--panel); border: 1px solid var(--border);
+            transition: background-color .3s, border-color .3s;
+        }
+        .info-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; cursor: pointer; user-select: none; }
+        .info-head:focus-visible { outline: 3px solid var(--primary-soft); border-radius: 10px; }
+        .info-title { font-size: 14px; font-weight: 800; display: inline-flex; align-items: center; gap: 7px; }
+        .fold-arrow { width: 16px; height: 16px; color: var(--muted); transition: transform .3s cubic-bezier(.22, 1, .36, 1); }
+        .info-head[aria-expanded="false"] .fold-arrow { transform: rotate(-90deg); }
+        .info-body { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .32s cubic-bezier(.22, 1, .36, 1), opacity .32s ease; }
+        .info-body.open { grid-template-rows: 1fr; opacity: 1; }
+        .info-inner { overflow: hidden; min-height: 0; }
+        .calc-desc { margin-top: 8px; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
+
+        .switch { display: inline-flex; align-items: center; gap: 8px; position: relative; cursor: pointer; user-select: none; }
+        .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+        .switch-text { font-size: 13px; font-weight: 600; color: var(--muted); }
+        .track { width: 38px; height: 22px; border-radius: 999px; background: var(--border); position: relative; transition: background-color .25s; }
+        .track::after {
+            content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+            background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .25s cubic-bezier(.22, 1, .36, 1);
+        }
+        .switch input:checked + .track { background: var(--primary); }
+        .switch input:checked + .track::after { transform: translateX(16px); }
+        .switch input:focus-visible + .track { outline: 3px solid var(--primary-soft); outline-offset: 2px; }
+
+        .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 14px; }
+        .stat { padding: 12px; border-radius: 14px; background: var(--tile); border: 1px solid var(--border); transition: background-color .3s, border-color .3s; }
+        .stat.wide { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+        .stat-k { font-size: 11px; font-weight: 600; color: var(--faint); margin-bottom: 4px; }
+        .stat.wide .stat-k { margin: 0; }
+        .stat-v { font-size: 13.5px; font-weight: 700; color: var(--text); font-family: ui-monospace, 'SF Mono', Consolas, monospace; font-variant-numeric: tabular-nums; word-break: break-all; }
+        .stat.wide .stat-v { font-family: inherit; text-align: right; }
+
+        .footer { margin-top: 22px; text-align: center; font-size: 12px; color: var(--faint); }
+
+        /* ================= 响应式 ================= */
+        #mobileModeBar { display: none; }
+        @media (max-width: 520px) {
+            body { padding: 82px 10px 14px; align-items: flex-start; }
+            .topbar {
+                position: fixed; top: calc(20px + env(safe-area-inset-top, 0px)); left: 14px; right: 14px; z-index: 20;
+                margin-bottom: 0; padding: 10px 12px;
+                background: rgba(255, 255, 255, 0.5);
+                -webkit-backdrop-filter: blur(4px) saturate(1.4);
+                backdrop-filter: blur(4px) saturate(1.4);
+                border: 1px solid var(--border);
+                border-radius: 22px;
+                box-shadow: 0 10px 30px rgba(15, 23, 42, 0.20), 0 4px 12px rgba(15, 23, 42, 0.10);
+            }
+            [data-theme="dark"] .topbar { background: rgba(15, 23, 42, 0.5); }
+            .card { margin: auto; }
+            .card { padding: 20px 16px 92px; border-radius: 24px; }
+            .lab-row { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+            .highlight-field { margin-top: 10px; }
+            .stats { grid-template-columns: 1fr 1fr; }
+            .percentage { font-size: 50px; }
+            .mode-btn { font-size: 13px; }
+            .mode-btn small { font-size: 10px; }
+
+            /* 工况切换:移动端悬浮底栏(置于 card 外,fixed 相对视口悬浮) */
+            #modeSection { display: none; }
+            #mobileModeBar {
+                display: block; position: fixed; left: 14px; right: 14px;
+                bottom: calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 30;
+                padding: 10px 12px;
+                background: rgba(255, 255, 255, 0.5);
+                -webkit-backdrop-filter: blur(4px) saturate(1.4);
+                backdrop-filter: blur(4px) saturate(1.4);
+                border: 1px solid var(--border);
+                border-radius: 22px;
+                box-shadow: 0 10px 30px rgba(15, 23, 42, 0.20), 0 4px 12px rgba(15, 23, 42, 0.10);
+            }
+            [data-theme="dark"] #mobileModeBar { background: rgba(15, 23, 42, 0.5); }
+            #mobileToggle.segmented { background: transparent; padding: 0; }
+            #mobileToggle .seg-indicator { background: var(--primary); }
+            #mobileToggle .mode-btn.active { color: #fff; }
+
+            /* 移动端紧凑布局 */
+            .card { padding: 16px 14px 84px; }
+            .section { margin-bottom: 12px; }
+            .battery-view { margin: 2px 0 16px; }
+            .percentage { margin-top: 10px; }
+            .field-label { margin-bottom: 6px; }
+            .info-panel { margin-top: 16px; padding: 14px; }
+            .stats { gap: 8px; margin-top: 10px; }
+            .stat { padding: 10px; }
+            .hint { margin-top: 6px; }
+            .footer { margin-top: 16px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+        }
+    </style>
+</head>
+<body>
+<div class="topbar">
+    <div class="brand">
+        <a class="brand-logo" href="https://linwzdh.netlify.app" target="_blank" rel="noopener" aria-label="访问 Lin 主页">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="7" width="17" height="10" rx="2.5"/><path d="M22 11v2"/><path d="M6 10.5v3M10 10.5v3"/>
+            </svg>
+        </a>
+        <div>
+            <div class="brand-name">Lin电池工具</div>
+            <div class="brand-sub">电量换算器</div>
+        </div>
+    </div>
+    <div class="topbar-actions">
+        <button type="button" id="swapBtn" class="theme-btn" aria-label="切换换算方向：电量反推电压" title="切换换算方向：电量 ⇄ 电压">
+            <svg class="i-swap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v12M7 16L3 12M7 16l4-4"/><path d="M17 20V8M17 8l4 4M17 8l-4 4"/></svg>
+        </button>
+        <button type="button" id="themeBtn" class="theme-btn" aria-label="主题：自动跟随系统" title="主题：自动跟随系统（点击循环切换）">
+        <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <svg class="i-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none" opacity=".35"/></svg>
+        </button>
+    </div>
+</div>
+<div class="card">
+
+    <div class="battery-view" id="batteryView">
+        <div class="battery-row">
+            <div class="battery-outer"><div id="levelBar" class="battery-inner"></div></div>
+            <div class="battery-cap"></div>
+        </div>
+        <div id="pctText" class="percentage">--%</div>
+        <div id="statusTag" class="status">等待输入</div>
+    </div>
+
+    <div class="section" id="modeSection">
+        <span class="field-label">放电工况</span>
+        <div id="modeToggle" class="segmented" role="group" aria-label="放电工况" style="--idx:0">
+            <div class="seg-indicator"></div>
+            <button type="button" class="mode-btn active" data-mode="idle" aria-pressed="true">空载<small>静置≥2h</small></button>
+            <button type="button" class="mode-btn" data-mode="load_02c" aria-pressed="false">标准负载<small>0.2C</small></button>
+            <button type="button" class="mode-btn" data-mode="load_1c" aria-pressed="false">大电流<small>1C</small></button>
+        </div>
+    </div>
+
+    <div class="section">
+        <label class="field-label" for="batType">电池类型</label>
+        <select id="batType">
+            <option value="phone_hv">手机高压锂电 (4.40V 满)</option>
+            <option value="standard_li">标准锂电 (4.20V 满)</option>
+            <option value="lead_acid_12">12V铅酸电池 (12.80V 满)</option>
+            <option value="lifepo4_32">磷酸铁锂 (3.65V 满)</option>
+            <option value="ni_mh">镍氢充电电池 (1.40V 满)</option>
+            <option value="alkaline_15">1.5V 干电池 (1.65V 满)</option>
+            <option value="li_tool_18">18V 工具锂电 (5S, 21.0V 满)</option>
+            <option value="custom">⚙️ 自定义电压范围</option>
+        </select>
+        <div id="typeHint" class="hint"></div>
+
+        <div id="customArea" class="custom-row" style="display: none;">
+            <div>
+                <label class="field-label" for="v_min">0% 电压</label>
+                <div class="field"><input type="number" id="v_min" value="3.0" step="0.01" min="0"><span class="unit">V</span></div>
+            </div>
+            <div>
+                <label class="field-label" for="v_max">100% 电压</label>
+                <div class="field"><input type="number" id="v_max" value="4.2" step="0.01" min="0"><span class="unit">V</span></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="lab-row">
+        <div>
+            <label class="field-label" for="temp">环境温度</label>
+            <div class="field"><input type="number" id="temp" value="25" step="0.1" min="-20" max="60" placeholder="25"><span class="unit">℃</span></div>
+        </div>
+        <div>
+            <label class="field-label" for="cycle">循环次数</label>
+            <div class="field"><input type="number" id="cycle" value="0" step="1" min="0" max="2000" placeholder="0"><span class="unit">次</span></div>
+        </div>
+        <div>
+            <label class="field-label" for="cells">节数</label>
+            <div class="field"><input type="number" id="cells" value="1" step="1" min="1" max="20" placeholder="1"><span class="unit">节</span></div>
+        </div>
+    </div>
+    <div class="highlight-field" style="margin-top:12px">
+        <label class="field-label" id="curVLabel" for="curV">电压</label>
+        <div class="field"><input type="number" id="curV" placeholder="输入测量值" step="0.001" min="0"><span class="unit" id="curVUnit">V</span></div>
+    </div>
+
+    <div id="msgBox" class="msg" role="alert"></div>
+
+    <div class="info-panel">
+        <div class="info-head" id="infoHead" role="button" tabindex="0" aria-expanded="false">
+            <div class="info-title">计算摘要
+                <svg class="fold-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+            </div>
+            <label class="switch" for="decimalToggle">
+                <input type="checkbox" id="decimalToggle" checked>
+                <span class="track"></span>
+                <span class="switch-text">显示小数</span>
+            </label>
+        </div>
+        <div class="info-body" id="infoBody">
+            <div class="info-inner">
+                <div id="calcDesc" class="calc-desc">请输入实时电压以开始计算</div>
+
+                <div class="stats">
+                    <div class="stat"><div class="stat-k">等效开路电压</div><div class="stat-v" id="valV">--</div></div>
+                    <div class="stat"><div class="stat-k">内阻补偿</div><div class="stat-v" id="valComp">--</div></div>
+                    <div class="stat"><div class="stat-k">温度补偿</div><div class="stat-v" id="valTemp">--</div></div>
+                    <div class="stat"><div class="stat-k">循环补偿</div><div class="stat-v" id="valCycle">--</div></div>
+                    <div class="stat wide"><div class="stat-k">可信度</div><div class="stat-v" id="valAcc">—</div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="footer">Lin 2026 © 版权所有 - v2.0</div>
+</div>
+
+<!-- 移动端悬浮底栏(置于 card 外,避免卡片毛玻璃形成包含块导致 fixed 失效) -->
+<div id="mobileModeBar">
+    <div id="mobileToggle" class="segmented" role="group" aria-label="放电工况" style="--idx:0">
+        <div class="seg-indicator"></div>
+        <button type="button" class="mode-btn active" data-mode="idle" aria-pressed="true">空载<small>静置≥2h</small></button>
+        <button type="button" class="mode-btn" data-mode="load_02c" aria-pressed="false">标准负载<small>0.2C</small></button>
+        <button type="button" class="mode-btn" data-mode="load_1c" aria-pressed="false">大电流<small>1C</small></button>
+    </div>
+</div>
+
+<script>
+/* =====================================================================
+ *  电池参数库
+ *  curve   : [电压V, 电量%]，静置开路电压(OCV)曲线，单调递减、电压互不相同
+ *  offset  : 各工况下的典型压降(V)，内阻补偿 = 把压降加回测量电压
+ *  tempK   : 内阻随温度的指数系数  R(T)=R25·exp(tempK·(25-T))
+ *  ocvTc   : 开路电压的温度系数(V/℃)，很小
+ *  ageGrowth: 每100次循环内阻增长比例
+ *  以上均为典型经验值，实际电池请按实测校准。
+ * ===================================================================== */
+const BAT_SPECS = {
+    phone_hv: {
+        name: '手机高压锂电(LiCoO₂ 4.40V)',
+        curve: [
+            [4.40,100],[4.35,96],[4.30,91],[4.25,86],[4.20,80],[4.15,74],[4.10,68],[4.05,62],
+            [4.00,56],[3.96,50],[3.92,44],[3.88,38],[3.85,33],[3.82,28],[3.79,23],[3.76,18],
+            [3.73,14],[3.70,10],[3.66,7],[3.60,4],[3.50,2],[3.40,0]
+        ],
+        offset: { idle: 0, load_02c: 0.06, load_1c: 0.20 },
+        tempK: 0.025, ocvTc: 0.0002, ageGrowth: 0.06, accuracy: '较高'
+    },
+    standard_li: {
+        name: '标准18650锂电(NMC/NCA 4.20V)',
+        curve: [
+            [4.20,100],[4.15,95],[4.11,90],[4.07,85],[4.03,80],[3.99,75],[3.95,70],[3.91,65],
+            [3.87,60],[3.85,55],[3.83,50],[3.81,45],[3.795,40],[3.78,35],[3.765,30],[3.75,25],
+            [3.73,20],[3.71,15],[3.685,10],[3.61,5],[3.50,3],[3.27,0]
+        ],
+        offset: { idle: 0, load_02c: 0.05, load_1c: 0.15 },
+        tempK: 0.025, ocvTc: 0.0002, ageGrowth: 0.05, accuracy: '较高'
+    },
+    lead_acid_12: {
+        name: '12V铅酸电瓶(6单体)',
+        pack: true,
+        curve: [
+            [12.80,100],[12.70,90],[12.60,80],[12.50,70],[12.40,60],[12.30,50],[12.20,40],
+            [12.10,30],[12.00,20],[11.90,12],[11.80,7],[11.60,3],[11.30,1],[10.80,0]
+        ],
+        offset: { idle: 0, load_02c: 0.15, load_1c: 0.60 },
+        tempK: 0.020, ocvTc: 0.002, ageGrowth: 0.08, accuracy: '中等'
+    },
+    lifepo4_32: {
+        name: '磷酸铁锂(LiFePO₄)',
+        curve: [
+            [3.65,100],[3.45,99],[3.40,96],[3.375,92],[3.35,86],[3.33,78],[3.32,70],[3.31,62],
+            [3.30,54],[3.29,46],[3.28,40],[3.27,34],[3.26,28],[3.25,23],[3.23,17],[3.20,11],
+            [3.15,7],[3.05,4],[2.90,2],[2.50,0]
+        ],
+        offset: { idle: 0, load_02c: 0.03, load_1c: 0.10 },
+        tempK: 0.030, ocvTc: 0.0001, ageGrowth: 0.03, accuracy: '较低(平台区)'
+    },
+    ni_mh: {
+        name: '镍氢电池(单节)',
+        curve: [
+            [1.40,100],[1.35,92],[1.32,84],[1.30,76],[1.28,66],[1.265,56],[1.25,46],[1.235,36],
+            [1.22,28],[1.20,20],[1.18,14],[1.15,9],[1.12,5],[1.05,2],[0.95,0]
+        ],
+        offset: { idle: 0, load_02c: 0.03, load_1c: 0.10 },
+        tempK: 0.025, ocvTc: 0.0003, ageGrowth: 0.06, accuracy: '较低(平台区)'
+    },
+    alkaline_15: {
+        name: '1.5V碱性干电池(LR6/AA 单节)',
+        curve: [
+            [1.63,100],[1.59,95],[1.44,90],[1.41,85],[1.38,80],[1.36,75],[1.34,70],[1.33,65],
+            [1.32,60],[1.31,55],[1.30,50],[1.29,45],[1.28,40],[1.27,35],[1.26,30],[1.245,25],
+            [1.23,20],[1.215,15],[1.20,10],[1.15,5],[1.10,0]
+        ],
+        offset: { idle: 0, load_02c: 0.05, load_1c: 0.18 },
+        tempK: 0.030, ocvTc: 0.0004, ageGrowth: 0.10, accuracy: '中等'
+    },
+    li_tool_18: {
+        name: '18V工具锂电(5S,21.0V满电)',
+        pack: true,
+        curve: [
+            [21.00,100],[20.80,95],[20.50,90],[20.25,85],[20.00,80],[19.80,75],[19.60,70],[19.35,65],
+            [19.10,60],[18.90,55],[18.70,50],[18.50,45],[18.30,40],[18.10,35],[17.80,30],[17.50,25],
+            [17.25,20],[16.90,15],[16.50,10],[15.90,5],[15.00,0]
+        ],
+        offset: { idle: 0, load_02c: 0.20, load_1c: 0.60 },
+        tempK: 0.025, ocvTc: 0.001, ageGrowth: 0.05, accuracy: '较高'
+    }
+};
+
+/* ---------- 单调三次插值 (Fritsch–Carlson PCHIP) ---------- */
+function buildSpline(points) {
+    const pts = points.slice().sort((a, b) => a[0] - b[0]);
+    const x = pts.map(p => p[0]), y = pts.map(p => p[1]);
+    const n = x.length, d = [], m = new Array(n);
+    for (let i = 0; i < n - 1; i++) d[i] = (y[i + 1] - y[i]) / (x[i + 1] - x[i]);
+    m[0] = d[0];
+    m[n - 1] = d[n - 2];
+    for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+    for (let i = 0; i < n - 1; i++) {
+        if (d[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+        const a = m[i] / d[i], b = m[i + 1] / d[i], s = a * a + b * b;
+        if (s > 9) {
+            const t = 3 / Math.sqrt(s);
+            m[i] = t * a * d[i];
+            m[i + 1] = t * b * d[i];
+        }
+    }
+    return { x, y, m };
+}
+function evalSpline(sp, v) {
+    const { x, y, m } = sp, n = x.length;
+    if (v <= x[0]) return y[0];
+    if (v >= x[n - 1]) return y[n - 1];
+    let lo = 0, hi = n - 1;
+    while (hi - lo > 1) {
+        const mid = (lo + hi) >> 1;
+        if (x[mid] > v) hi = mid; else lo = mid;
+    }
+    const h = x[hi] - x[lo], t = (v - x[lo]) / h, t2 = t * t, t3 = t2 * t;
+    const r = (2*t3 - 3*t2 + 1) * y[lo] + (t3 - 2*t2 + t) * h * m[lo]
+            + (-2*t3 + 3*t2) * y[hi] + (t3 - t2) * h * m[hi];
+    return Math.max(0, Math.min(100, r));
+}
+/* 反向:给定电量%,反查单节开路电压 V(节点间线性插值; spline 为电压升序、电量升序) */
+function evalInverse(sp, pct) {
+    const { x, y } = sp, n = x.length;
+    if (pct <= y[0]) return x[0];
+    if (pct >= y[n - 1]) return x[n - 1];
+    for (let i = 0; i < n - 1; i++) {
+        if (pct >= y[i] && pct <= y[i + 1]) {
+            const t = (pct - y[i]) / (y[i + 1] - y[i]);
+            return x[i] + t * (x[i + 1] - x[i]);
+        }
+    }
+    return x[n - 1];
+}
+/* 曲线电压斜率(%/V):端点附近改用内侧单侧差分,避免越界被钳到边界值 */
+function slopeAt(sp, v) {
+    const { x } = sp, n = x.length, h = 0.005;
+    if (v >= x[n - 1] - h) return (evalSpline(sp, x[n - 1]) - evalSpline(sp, x[n - 1] - 2 * h)) / (2 * h);
+    if (v <= x[0] + h) return (evalSpline(sp, x[0] + 2 * h) - evalSpline(sp, x[0])) / (2 * h);
+    return (evalSpline(sp, v + h) - evalSpline(sp, v - h)) / (2 * h);
+}
+Object.values(BAT_SPECS).forEach(s => {
+    s.spline = buildSpline(s.curve);
+    s.vMin = Math.min(...s.curve.map(p => p[0]));
+    s.vMax = Math.max(...s.curve.map(p => p[0]));
+});
+
+/* ---------- 工具 ---------- */
+const $ = id => document.getElementById(id);
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const fmtV = (v, signed, digits = 3) => (signed && v >= 0 ? '+' : '') + (Math.abs(v) < 0.0005 ? 0 : v).toFixed(digits) + ' V';
+let currentMode = 'idle';
+let reverseMode = localStorage.getItem('reverseMode') === '1';   // false:电压→电量  true:电量→电压
+
+/* ---------- 补偿计算：补偿值 = 加到测量电压上的量 ---------- */
+function compensation(spec, mode, temp, cycle) {
+    const base = spec.offset[mode];
+    const tf = clamp(Math.exp(spec.tempK * (25 - temp)), 0.6, 3.5);
+    const af = Math.min(1 + spec.ageGrowth * cycle / 100, 3);
+    return {
+        base,
+        temp: base * (tf - 1) + spec.ocvTc * (25 - temp),
+        cycle: base * tf * (af - 1)
+    };
+}
+
+function rangeWarnings(v, lo, hi) {
+    const span = hi - lo, w = [];
+    if (v > hi * 1.25 || v < lo * 0.6) {
+        w.push('输入电压明显偏离该电池类型的正常范围,请确认电池类型,或是否为多节串联。');
+    } else if (v > hi + 0.03 * span) {
+        w.push('输入电压高于满电电压,可能正在充电或选错类型,电量按接近满电处理。');
+    }
+    return w;
+}
+
+/* ---------- 主计算 ---------- */
+function calculate() {
+    const type = $('batType').value;
+    const inputV = parseFloat($('curV').value);
+    const warns = [];
+
+    let temp = parseFloat($('temp').value);
+    if (isNaN(temp)) temp = 25;
+    else if (temp < -20 || temp > 60) { temp = clamp(temp, -20, 60); warns.push('温度已按 -20~60℃ 范围计算。'); }
+
+    let cycle = parseFloat($('cycle').value);
+    if (isNaN(cycle)) cycle = 0;
+    else if (cycle < 0 || cycle > 2000) { cycle = clamp(cycle, 0, 2000); warns.push('循环次数已按 0~2000 范围计算。'); }
+
+    const packPreset = type !== 'custom' && BAT_SPECS[type].pack;
+    const cellsInput = $('cells');
+    const rawCells = parseFloat(cellsInput.value);
+    let cells = parseCells();
+    if (packPreset) cells = 1;
+    if (!packPreset && !isNaN(rawCells) && (rawCells < 1 || rawCells > 20 || Math.round(rawCells) !== rawCells)) {
+        warns.push('节数已按 1~20 的整数节计算。');
+    }
+    if (Number(cellsInput.value) !== cells) cellsInput.value = cells;
+
+    if (reverseMode) {
+        const pctIn = inputV;
+        if (isNaN(pctIn)) { renderEmpty('请输入目标电量以开始计算', '', ''); return; }
+        if (pctIn < 0 || pctIn > 100) { renderEmpty('电量需在 0~100 之间', '请输入 0 到 100 的目标电量。', 'err'); return; }
+        let rMin, rMax, rSpec;
+        if (type === 'custom') {
+            rMin = parseFloat($('v_min').value); rMax = parseFloat($('v_max').value);
+            if (isNaN(rMin) || isNaN(rMax) || rMin >= rMax) {
+                renderEmpty('自定义范围无效', '请填写有效的电压范围:0% 电压必须小于 100% 电压。', 'err'); return;
+            }
+            const range = rMax - rMin;
+            rSpec = { offset: { idle: 0, load_02c: 0.04 * range, load_1c: 0.08 * range }, tempK: 0.025, ocvTc: 0.00015 * range, ageGrowth: 0.05 };
+            const ocvCell = rMin + pctIn / 100 * range;
+            const c = compensation(rSpec, currentMode, temp, cycle);
+            const vEff = ocvCell * cells;
+            const cPack = { base: c.base * cells, temp: c.temp * cells, cycle: c.cycle * cells };
+            const packNote = cells > 1 ? ' ×' + cells + ' 串联' : '';
+            render(pctIn, cPack, vEff, '自定义模式' + packNote + ':按目标电量线性反查开路电压', '较低(线性)', warns);
+            return;
+        }
+        rSpec = BAT_SPECS[type];
+        const ocvCell = evalInverse(rSpec.spline, pctIn);
+        const c = compensation(rSpec, currentMode, temp, cycle);
+        const vEff = ocvCell * cells;
+        const cPack = { base: c.base * cells, temp: c.temp * cells, cycle: c.cycle * cells };
+        const packNote = cells > 1 ? ' ×' + cells + ' 串联' : '';
+        const slope = slopeAt(rSpec.spline, ocvCell);
+        const per10mV = slope * 0.01;
+        let accuracy = rSpec.accuracy;
+        if (per10mV > 4) accuracy = '低 · 10mV≈' + per10mV.toFixed(1) + '%';
+        const plat = (type === 'lifepo4_32' || type === 'ni_mh')
+            ? '平台型曲线,中段电压对电量不敏感,结果仅供参考'
+            : '按目标电量反查 OCV 曲线得到开路电压';
+        render(pctIn, cPack, vEff, rSpec.name + packNote + ':' + plat, accuracy, warns);
+        return;
+    }
+
+    if (isNaN(inputV)) { renderEmpty('请输入实时电压以开始计算', '', ''); return; }
+    if (inputV <= 0)   { renderEmpty('电压必须大于 0', '请输入大于 0 的电压值', 'err'); return; }
+
+    let spec, pct, accuracy, desc, vMin, vMax;
+
+    if (type === 'custom') {
+        vMin = parseFloat($('v_min').value);
+        vMax = parseFloat($('v_max').value);
+        if (isNaN(vMin) || isNaN(vMax) || vMin >= vMax) {
+            renderEmpty('自定义范围无效', '请填写有效的电压范围:0% 电压必须小于 100% 电压。', 'err');
+            return;
+        }
+        const range = vMax - vMin;
+        spec = {
+            offset: { idle: 0, load_02c: 0.04 * range, load_1c: 0.08 * range },
+            tempK: 0.025, ocvTc: 0.00015 * range, ageGrowth: 0.05
+        };
+        const c = compensation(spec, currentMode, temp, cycle);
+        const vEffCell = inputV / cells + c.base + c.temp + c.cycle;
+        const vEff = vEffCell * cells;
+        pct = (vEffCell - vMin) / range * 100;
+        accuracy = '较低(线性)';
+        desc = (cells > 1 ? '自定义模式 ×' + cells + ' 串联:' : '自定义模式:') + '线性换算 + 按电压范围比例估算的补偿';
+        const cPack = { base: c.base * cells, temp: c.temp * cells, cycle: c.cycle * cells };
+        warns.push(...rangeWarnings(inputV, vMin * cells, vMax * cells));
+        render(pct, cPack, vEff, desc, accuracy, warns);
+    } else {
+        spec = BAT_SPECS[type];
+        const c = compensation(spec, currentMode, temp, cycle);
+        const vEffCell = inputV / cells + c.base + c.temp + c.cycle;
+        const vEff = vEffCell * cells;
+        pct = evalSpline(spec.spline, vEffCell);
+
+        const slope = slopeAt(spec.spline, vEffCell);
+        const per10mV = slope * 0.01;
+        accuracy = spec.accuracy;
+        if (per10mV > 4) accuracy = '低 · 10mV≈' + per10mV.toFixed(1) + '%';
+
+        const packNote = cells > 1 ? ' ×' + cells + ' 串联' : '';
+        desc = (type === 'lifepo4_32' || type === 'ni_mh')
+            ? spec.name + packNote + ':平台型曲线,中段电压对电量不敏感,结果仅供参考'
+            : spec.name + packNote + ':非线性 OCV 曲线 + 内阻/温度/老化补偿';
+        const cPack = { base: c.base * cells, temp: c.temp * cells, cycle: c.cycle * cells };
+        warns.push(...rangeWarnings(inputV, spec.vMin * cells, spec.vMax * cells));
+        render(pct, cPack, vEff, desc, accuracy, warns);
+    }
+}
+
+/* ---------- 渲染 ---------- */
+function setMsg(text, level) {
+    const box = $('msgBox');
+    box.className = 'msg' + (level ? ' ' + level : '');
+    box.textContent = text;
+    box.style.display = text ? 'block' : 'none';
+}
+
+/* 可信度分级配色:较高=绿,中等=蓝,较低=橙,低=红 */
+function accColor(acc) {
+    if (acc.indexOf('低 ·') === 0) return '#ef4444';
+    if (acc.indexOf('较低') === 0) return '#f59e0b';
+    if (acc.indexOf('中等') === 0) return '#2563eb';
+    return '#16a34a';
+}
+
+function renderEmpty(desc, msg, level) {
+    const view = $('batteryView'), bar = $('levelBar');
+    bar.style.width = '0%';
+    bar.style.backgroundColor = 'var(--idle)';
+    bar.style.color = 'transparent';
+    view.classList.toggle('reverse', reverseMode);
+    $('pctText').textContent = reverseMode ? '-- V' : '--%';
+    const tag = $('statusTag');
+    tag.textContent = level === 'err' ? '输入有误' : '等待输入';
+    tag.style.color = level === 'err' ? 'var(--danger)' : 'var(--faint)';
+    ['valV', 'valComp', 'valTemp', 'valCycle'].forEach(id => $(id).textContent = '--');
+    $('valAcc').textContent = '—';
+    $('valAcc').style.color = '';
+    $('calcDesc').textContent = desc;
+    setMsg(msg, level);
+}
+
+function render(pct, c, vEff, desc, accuracy, warns) {
+    const showDecimal = $('decimalToggle').checked;
+    const view = $('batteryView'), bar = $('levelBar'), tag = $('statusTag');
+    pct = clamp(showDecimal ? Math.round(pct * 10) / 10 : Math.round(pct), 0, 100);
+    view.classList.toggle('reverse', reverseMode);
+    bar.style.width = pct + '%';
+    let color, text;
+    if (pct < 10)      { color = '#ef4444'; text = '电量极低'; }
+    else if (pct < 20) { color = '#f97316'; text = '电量过低'; }
+    else if (pct < 50) { color = '#f59e0b'; text = '电量中等'; }
+    else if (pct < 90) { color = '#22c55e'; text = '电量充足'; }
+    else               { color = '#10b981'; text = '电量满格'; }
+    bar.style.backgroundColor = color;
+    bar.style.color = color;            // 驱动发光阴影
+    tag.textContent = text;
+    tag.style.color = color;
+    const vDigits = reverseMode ? (showDecimal ? 3 : 2) : 3;
+    $('pctText').textContent = reverseMode ? fmtV(vEff, false, vDigits) : (showDecimal ? pct.toFixed(1) : pct) + '%';
+
+    $('valV').textContent = fmtV(vEff, false, vDigits);
+    $('valComp').textContent = fmtV(c.base, true);
+    $('valTemp').textContent = fmtV(c.temp, true);
+    $('valCycle').textContent = fmtV(c.cycle, true);
+    $('valAcc').textContent = accuracy;
+    $('valAcc').style.color = accColor(accuracy);
+    $('calcDesc').textContent = desc;
+
+    setMsg(warns.join('\n'), warns.length ? 'warn' : '');
+}
+
+/* ---------- 交互 ---------- */
+function updateTypeUI() {
+    const type = $('batType').value;
+    const isCustom = type === 'custom';
+    $('customArea').style.display = isCustom ? 'grid' : 'none';
+    const cellsInput = $('cells');
+    const pack = !isCustom && BAT_SPECS[type].pack;
+    cellsInput.disabled = !!pack;
+    if (pack) cellsInput.value = 1;
+    if (isCustom) {
+        $('typeHint').textContent = '自定义模式按线性换算,适合曲线未知的电池;填入的电压为单节范围,整包按节数串联折算。';
+    } else {
+        const s = BAT_SPECS[type];
+        if (pack) {
+            $('typeHint').textContent = s.name + ' 为整包电池:0% ≈ ' + s.vMin + ' V,100% ≈ ' + s.vMax + ' V,节数固定为 1。';
+        } else {
+            $('typeHint').textContent = s.name + ' 单节:0% ≈ ' + s.vMin + ' V,100% ≈ ' + s.vMax + ' V(静置开路电压);串联整包电压 = 单节电压 × 节数。';
+        }
+    }
+    updateLabels();
+}
+
+function parseCells() {
+    let n = parseFloat($('cells').value);
+    if (isNaN(n)) n = 1;
+    n = Math.round(n);
+    return clamp(n, 1, 20);
+}
+
+function updateLabels() {
+    const multi = parseCells() > 1;
+    const input = $('curV'), unit = $('curVUnit');
+    if (reverseMode) {
+        $('curVLabel').textContent = '目标电量';
+        unit.textContent = '%';
+        input.placeholder = '输入 0~100';
+        input.step = 1; input.min = 0; input.max = 100;
+    } else {
+        $('curVLabel').textContent = multi ? '整包实时电压' : '电压';
+        unit.textContent = 'V';
+        input.placeholder = multi ? '输入串联总测量值' : '输入测量值';
+        input.step = 0.001; input.min = 0; input.removeAttribute('max');
+    }
+}
+
+const MODE_ORDER = ['idle', 'load_02c', 'load_1c'];
+function setMode(mode) {
+    currentMode = mode;
+    const idx = MODE_ORDER.indexOf(mode);
+    document.querySelectorAll('.mode-btn').forEach(b => {
+        const on = b.dataset.mode === mode;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    ['modeToggle', 'mobileToggle'].forEach(id => {
+        const t = $(id);
+        if (t) t.style.setProperty('--idx', idx);
+    });
+    calculate();
+}
+
+/* ---------- 主题模式:自动 / 浅色 / 深色 ---------- */
+const THEME_ORDER = ['auto', 'light', 'dark'];
+const THEME_LABEL = { auto: '自动跟随系统', light: '浅色模式', dark: '深色模式' };
+let themeMode = 'auto';
+
+function systemTheme() {
+    return window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+function resolveTheme(mode) {
+    return mode === 'auto' ? systemTheme() : mode;
+}
+
+function applyTheme(mode, persist) {
+    themeMode = mode;
+    const resolved = resolveTheme(mode);
+    document.documentElement.setAttribute('data-theme', resolved);
+    document.documentElement.setAttribute('data-theme-mode', mode);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', resolved === 'dark' ? '#080d1a' : '#f1f5f9');
+    const label = '主题：' + THEME_LABEL[mode] + '（点击循环切换）';
+    $('themeBtn').setAttribute('aria-label', label);
+    $('themeBtn').title = label;
+    if (persist) { try { localStorage.setItem('themeMode', mode); } catch (e) {} }
+}
+
+function initTheme() {
+    try { themeMode = localStorage.getItem('themeMode') || 'auto'; } catch (e) { themeMode = 'auto'; }
+    applyTheme(themeMode, false);
+
+    $('themeBtn').addEventListener('click', () => {
+        const next = THEME_ORDER[(THEME_ORDER.indexOf(themeMode) + 1) % THEME_ORDER.length];
+        applyTheme(next, true);
+    });
+
+    // 仅在“自动”模式下跟随系统深浅色实时切换;手动锁定浅色/深色后不被系统覆盖
+    if (window.matchMedia) {
+        const mq = matchMedia('(prefers-color-scheme: dark)');
+        const onChange = () => { if (themeMode === 'auto') applyTheme('auto', false); };
+        if (mq.addEventListener) mq.addEventListener('change', onChange);
+        else if (mq.addListener) mq.addListener(onChange);
+    }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+    initTheme();
+
+    /* ---------- 拖拽滑动 + 点击切换工况(桌面条与移动底栏各绑定一份) ---------- */
+    function bindToggle(toggle) {
+        if (!toggle) return;
+        const indicator = toggle.querySelector('.seg-indicator');
+        const btns = Array.from(toggle.querySelectorAll('.mode-btn'));
+        const modes = btns.map(b => b.dataset.mode);
+        let dragging = false, startX = 0, startIdx = 0, moved = false;
+        let pressedBtn = null, suppressClick = false;
+
+        const syncActive = idx => btns.forEach((b, i) => b.classList.toggle('active', i === idx));
+
+        toggle.addEventListener('pointerdown', e => {
+            dragging = true; moved = false; suppressClick = false;
+            pressedBtn = e.target.closest('.mode-btn');
+            startX = e.clientX;
+            startIdx = Number(toggle.style.getPropertyValue('--idx') || 0);
+            indicator.style.transition = 'none';
+        });
+
+        toggle.addEventListener('pointermove', e => {
+            if (!dragging) return;
+            const dx = e.clientX - startX;
+            if (!moved && Math.abs(dx) > 4) moved = true;
+            if (!moved) return;
+            const w = indicator.offsetWidth || 1;
+            const off = clamp(startIdx + dx / w, 0, modes.length - 1);
+            indicator.style.transform = `translateX(${off * 100}%)`;
+            syncActive(Math.round(off));
+        });
+
+        function finish(e) {
+            if (!dragging) return;
+            dragging = false;
+            indicator.style.transition = '';
+            if (moved) {
+                suppressClick = true;
+                const w = indicator.offsetWidth || 1;
+                const target = clamp(Math.round(startIdx + (e.clientX - startX) / w), 0, modes.length - 1);
+                setMode(modes[target]);
+                indicator.style.transform = '';
+            }
+        }
+        window.addEventListener('pointerup', finish);
+        window.addEventListener('pointercancel', finish);
+
+        toggle.addEventListener('click', e => {
+            if (suppressClick) { e.stopPropagation(); e.preventDefault(); suppressClick = false; return; }
+            const btn = pressedBtn || e.target.closest('.mode-btn');
+            if (btn) setMode(btn.dataset.mode);
+        });
+    }
+    bindToggle($('modeToggle'));
+    bindToggle($('mobileToggle'));
+    $('batType').addEventListener('change', () => { updateTypeUI(); calculate(); });
+    ['temp', 'cycle', 'curV', 'v_min', 'v_max'].forEach(id => $(id).addEventListener('input', calculate));
+    $('cells').addEventListener('input', () => { updateLabels(); calculate(); });
+    $('decimalToggle').addEventListener('change', calculate);
+    function syncSwapUI() {
+        const swap = $('swapBtn');
+        const label = reverseMode ? '当前：电量 → 电压（点击切回电压 → 电量）' : '当前：电压 → 电量（点击切换电量 → 电压）';
+        swap.setAttribute('aria-label', label);
+        swap.title = label;
+        swap.classList.toggle('active', reverseMode);
+    }
+    $('swapBtn').addEventListener('click', () => {
+        reverseMode = !reverseMode;
+        localStorage.setItem('reverseMode', reverseMode ? '1' : '0');
+        $('curV').value = '';
+        syncSwapUI();
+        updateLabels();
+        calculate();
+    });
+
+    /* ---------- 计算摘要折叠(默认收起) ---------- */
+    const infoHead = $('infoHead'), infoBody = $('infoBody');
+    function toggleInfo(force) {
+        const expanded = force !== undefined ? force : infoHead.getAttribute('aria-expanded') !== 'true';
+        infoHead.setAttribute('aria-expanded', String(expanded));
+        infoBody.classList.toggle('open', expanded);
+    }
+    infoHead.addEventListener('click', e => {
+        if (e.target.closest('.switch')) return;
+        toggleInfo();
+    });
+    infoHead.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleInfo(); }
+    });
+
+    /* ---------- 桌面端顶栏保持在卡片内,移动端悬浮于卡片外 ---------- */
+    const topbar = document.querySelector('.topbar');
+    const card = document.querySelector('.card');
+    function placeTopbar() {
+        if (window.innerWidth <= 520) {
+            if (topbar.parentElement !== document.body) document.body.insertBefore(topbar, card);
+        } else {
+            if (topbar.parentElement !== card) card.insertBefore(topbar, card.firstChild);
+        }
+    }
+    placeTopbar();
+    window.addEventListener('resize', placeTopbar);
+
+    updateTypeUI();
+    updateLabels();
+    syncSwapUI();
+    calculate();
+});
+</script>
+</body>
+</html>

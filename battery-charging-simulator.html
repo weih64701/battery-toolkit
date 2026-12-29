@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>锂电池模拟器</title>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; background: #f0f2f5; display: flex; justify-content: center; padding: 20px; }
+        .card { background: white; padding: 25px; border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); width: 100%; max-width: 550px; }
+        
+        /* 电池 UI */
+        .battery-container { display: flex; align-items: center; justify-content: center; margin: 30px 0; }
+        .battery-body { 
+            width: 260px; height: 110px; border: 5px solid #333; border-radius: 14px; 
+            position: relative; padding: 5px; background: #fff; overflow: hidden;
+        }
+        .battery-level { 
+            height: 100%; width: 0%; background: linear-gradient(90deg, #4caf50, #81c784); 
+            border-radius: 6px; transition: width 0.1s linear; 
+        }
+        .battery-cap { width: 12px; height: 45px; background: #333; border-radius: 0 8px 8px 0; }
+        .battery-text { 
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); 
+            font-size: 24px; font-weight: 800; color: #000; z-index: 5;
+        }
+
+        /* 数据看板 */
+        .dashboard { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+        .data-item { background: #f8f9fa; padding: 12px; border-radius: 8px; border-left: 4px solid #1976d2; }
+        .data-label { font-size: 12px; color: #666; display: block; }
+        .data-value { font-size: 15px; font-weight: bold; color: #1976d2; }
+
+        /* 参数设置 */
+        .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: 13px; }
+        .control-group { display: flex; flex-direction: column; }
+        .full-width { grid-column: 1 / -1; }
+        input { padding: 8px; border: 1px solid #ccc; border-radius: 5px; margin-top: 4px; }
+        
+        .btns { grid-column: 1 / -1; display: flex; gap: 10px; margin-top: 15px; }
+        button { flex: 1; padding: 12px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; font-size: 15px; }
+        #start { background: #4caf50; color: white; }
+        #pause { background: #ff9800; color: white; }
+        #reset { background: #9e9e9e; color: white; }
+        
+        .hint { font-size: 11px; color: #888; margin-top: 2px; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h2 style="text-align:center; margin-top:0;">电池充电模拟</h2>
+
+    <div class="battery-container">
+        <div class="battery-body">
+            <div id="levelBar" class="battery-level"></div>
+            <div id="pctText" class="battery-text">0.00%</div>
+        </div>
+        <div class="battery-cap"></div>
+    </div>
+
+    <div class="dashboard">
+        <div class="data-item"><span class="data-label">实时功率</span><span id="curW" class="data-value">0.00 W</span></div>
+        <div class="data-item"><span class="data-label">充电阶段</span><span id="stage" class="data-value">待机</span></div>
+        <div class="data-item"><span class="data-label">已充入能量</span><span id="addedWh" class="data-value">0.000 Wh</span></div>
+        <div class="data-item"><span class="data-label">本次已充时长</span><span id="duration" class="data-value">00:00:00</span></div>
+        <div class="data-item full-width" style="border-left-color: #4caf50;">
+            <span class="data-label">预估剩余时间</span>
+            <span id="remainTime" class="data-value">--</span>
+        </div>
+    </div>
+
+    <div class="controls">
+        <div class="control-group">
+            <label>额定电压 (V)</label>
+            <input type="number" id="v_cfg" value="3.85" step="0.01">
+        </div>
+        <div class="control-group">
+            <label>电池容量 (mAh)</label>
+            <input type="number" id="cap_cfg" value="5000">
+        </div>
+        <div class="control-group">
+            <label>最大功率 (W)</label>
+            <input type="number" id="p_cfg" value="67">
+        </div>
+        <div class="control-group">
+            <label>CV 触发点 (%)</label>
+            <input type="number" id="cv_cfg" value="85" max="99" min="1">
+        </div>
+        <div class="control-group">
+            <label>初始电量 (%)</label>
+            <input type="number" id="init_cfg" value="10">
+        </div>
+        <div class="control-group">
+            <label>时间倍速</label>
+            <input type="number" id="speed_cfg" value="100">
+        </div>
+        
+        <div class="btns">
+            <button id="start">开始充电</button>
+            <button id="pause">暂停</button>
+            <button id="reset">重置</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let state = {
+        isCharging: false,
+        currentPct: 0,
+        totalWhAdded: 0,
+        elapsedSimSeconds: 0, // 模拟世界经过的秒数
+        lastTimestamp: 0
+    };
+
+    const dom = {
+        levelBar: document.getElementById('levelBar'),
+        pctText: document.getElementById('pctText'),
+        curW: document.getElementById('curW'),
+        stage: document.getElementById('stage'),
+        addedWh: document.getElementById('addedWh'),
+        duration: document.getElementById('duration'),
+        remainTime: document.getElementById('remainTime')
+    };
+
+    function formatTime(s) {
+        if (s <= 0 || !isFinite(s)) return "计算中...";
+        const h = Math.floor(s / 3600).toString().padStart(2, '0');
+        const m = Math.floor((s % 3600) / 60).toString().padStart(2, '0');
+        const sec = Math.floor(s % 60).toString().padStart(2, '0');
+        return `${h}:${m}:${sec}`;
+    }
+
+    function update() {
+        if (!state.isCharging) return;
+
+        const now = performance.now();
+        if (!state.lastTimestamp) state.lastTimestamp = now;
+        const dt = (now - state.lastTimestamp) / 1000; 
+        state.lastTimestamp = now;
+
+        const cfgV = parseFloat(document.getElementById('v_cfg').value);
+        const cfgCap = parseFloat(document.getElementById('cap_cfg').value);
+        const cfgMaxP = parseFloat(document.getElementById('p_cfg').value);
+        const cfgCV = parseFloat(document.getElementById('cv_cfg').value);
+        const cfgSpeed = parseFloat(document.getElementById('speed_cfg').value);
+
+        const simDt = dt * cfgSpeed; 
+        state.elapsedSimSeconds += simDt;
+
+        const totalWh = (cfgCap * cfgV) / 1000;
+
+        let currentP = cfgMaxP;
+        let stageName = "恒流快充 (CC)";
+
+        if (state.currentPct >= cfgCV) {
+            stageName = "恒压涓流 (CV)";
+            const range = 100 - cfgCV;
+            const progressInCv = (state.currentPct - cfgCV) / range;
+            currentP = cfgMaxP * (1 - progressInCv * 0.95); 
+            if (currentP < 0.5) currentP = 0.5;
+        }
+
+        const addedWhInTick = (currentP * simDt) / 3600;
+        state.totalWhAdded += addedWhInTick;
+        state.currentPct += (addedWhInTick / totalWh) * 100;
+
+        // 计算剩余时间 (秒) = 剩余 Wh / 当前功率 (W) * 3600
+        const remainWh = totalWh * ((100 - state.currentPct) / 100);
+        const remainSec = (remainWh / currentP) * 3600;
+
+        if (state.currentPct >= 100) {
+            state.currentPct = 100;
+            state.isCharging = false;
+            stageName = "充电完成";
+            currentP = 0;
+            
+            // UI 更新后弹出
+            renderUI(100, 0, stageName, 0);
+            setTimeout(() => { alert("🔋 充电完成"); }, 100);
+            return;
+        }
+
+        renderUI(state.currentPct, currentP, stageName, remainSec);
+
+        if (state.isCharging) requestAnimationFrame(update);
+    }
+
+    function renderUI(pct, p, stage, remain) {
+        dom.levelBar.style.width = pct + '%';
+        dom.pctText.innerText = pct.toFixed(2) + '%';
+        dom.curW.innerText = p.toFixed(2) + ' W';
+        dom.stage.innerText = stage;
+        dom.addedWh.innerText = state.totalWhAdded.toFixed(3) + ' Wh';
+        dom.duration.innerText = formatTime(state.elapsedSimSeconds);
+        dom.remainTime.innerText = pct >= 100 ? "已完成" : formatTime(remain);
+    }
+
+    document.getElementById('start').onclick = () => {
+        if (state.currentPct < 100 && !state.isCharging) {
+            state.isCharging = true;
+            state.lastTimestamp = 0;
+            update();
+        }
+    };
+
+    document.getElementById('pause').onclick = () => {
+        state.isCharging = false;
+        dom.stage.innerText = "已暂停";
+    };
+
+    document.getElementById('reset').onclick = () => {
+        state.isCharging = false;
+        state.currentPct = parseFloat(document.getElementById('init_cfg').value);
+        state.totalWhAdded = 0;
+        state.elapsedSimSeconds = 0;
+        state.lastTimestamp = 0;
+        renderUI(state.currentPct, 0, '待机', 0);
+        dom.remainTime.innerText = "--";
+    };
+
+    window.onload = () => {
+        state.currentPct = parseFloat(document.getElementById('init_cfg').value);
+        renderUI(state.currentPct, 0, '待机', 0);
+        dom.remainTime.innerText = "--";
+    };
+</script>
+</body>
+</html>

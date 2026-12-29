@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>锂电池放电物理模拟器</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f4f4f9;
+            color: #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 500px;
+        }
+        h2 {
+            text-align: center;
+            margin-top: 0;
+            color: #2c3e50;
+        }
+        /* 电池 UI */
+        .battery-wrapper {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 30px 0;
+        }
+        .battery-body {
+            width: 250px;
+            height: 100px;
+            border: 4px solid #333;
+            border-radius: 12px;
+            position: relative;
+            padding: 4px;
+            box-sizing: border-box;
+            background: #fff;
+        }
+        .battery-level {
+            height: 100%;
+            width: 80%; /* 初始电量 */
+            background: linear-gradient(90deg, #4caf50, #81c784);
+            border-radius: 6px;
+            transition: background-color 0.3s;
+        }
+        .battery-level.warning { background: linear-gradient(90deg, #ff9800, #ffb74d); }
+        .battery-level.danger { background: linear-gradient(90deg, #f44336, #e57373); }
+        
+        .battery-cap {
+            width: 10px;
+            height: 40px;
+            background: #333;
+            border-radius: 0 6px 6px 0;
+        }
+        .battery-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 28px;
+            font-weight: bold;
+            color: #000;
+            text-shadow: 1px 1px 2px rgba(255,255,255,0.8);
+            z-index: 2;
+        }
+        .discharging-icon {
+            position: absolute;
+            top: 50%;
+            left: 20px;
+            transform: translateY(-50%);
+            font-size: 40px;
+            color: rgba(255, 255, 255, 0.7);
+            display: none;
+            animation: pulse 1s infinite;
+        }
+        @keyframes pulse {
+            0% { opacity: 0.3; }
+            50% { opacity: 1; }
+            100% { opacity: 0.3; }
+        }
+
+        /* 状态面板 */
+        .status-panel {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+        .status-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            border-bottom: 1px dashed #ddd;
+            padding-bottom: 4px;
+        }
+        .status-row:last-child { margin-bottom: 0; border-bottom: none; padding-bottom: 0; }
+        .status-value { font-weight: bold; color: #1976d2; }
+
+        /* 控制面板 */
+        .controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column;
+        }
+        .control-group.full-width {
+            grid-column: 1 / -1;
+        }
+        label { font-size: 12px; color: #666; margin-bottom: 4px; }
+        input[type="number"], input[type="range"], input[type="checkbox"] {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        input[type="range"] { padding: 0; }
+        input[type="checkbox"] {
+            width: auto;
+            margin-right: 8px;
+        }
+        .slider-val { font-size: 12px; color: #1976d2; text-align: right; margin-top: -18px; pointer-events: none;}
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            padding: 8px 0;
+        }
+
+        .buttons {
+            grid-column: 1 / -1;
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        button {
+            flex: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        #startBtn { background: #4caf50; color: white; }
+        #startBtn:hover { background: #43a047; }
+        #pauseBtn { background: #ff9800; color: white; }
+        #pauseBtn:hover { background: #fb8c00; }
+        #resetBtn { background: #e0e0e0; color: #333; }
+        #resetBtn:hover { background: #d5d5d5; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>电池放电模拟器</h2>
+
+    <div class="battery-wrapper">
+        <div class="battery-body">
+            <div class="battery-level" id="batteryLevel"></div>
+            <div class="discharging-icon" id="dischargingIcon">🔋</div>
+            <div class="battery-text" id="batteryText">80%</div>
+        </div>
+        <div class="battery-cap"></div>
+    </div>
+
+    <div class="status-panel">
+        <div class="status-row"><span>放电状态:</span> <span class="status-value" id="stageText">待机</span></div>
+        <div class="status-row"><span>实时放电功率:</span> <span class="status-value" id="currentPowerText">0 W</span></div>
+        <div class="status-row"><span>预估剩余时间:</span> <span class="status-value" id="timeRemainText">--</span></div>
+    </div>
+
+    <div class="controls">
+        <div class="control-group">
+            <label>额定电压 (V)</label>
+            <input type="number" id="voltage" value="3.85" step="0.1" min="3.0" max="5.0">
+        </div>
+        <div class="control-group">
+            <label>电池容量 (mAh)</label>
+            <input type="number" id="capacity" value="4000" step="100" min="1000">
+        </div>
+        <div class="control-group">
+            <label>最大放电功率 (W)</label>
+            <input type="number" id="maxPower" value="10" step="1" min="1" max="100">
+        </div>
+        <div class="control-group">
+            <label>初始电量 (%)</label>
+            <input type="number" id="initialPct" value="80" step="1" min="1" max="100">
+        </div>
+        <div class="control-group full-width">
+            <label>时间流逝倍速 (1x 为真实速度)</label>
+            <input type="range" id="speed" min="1" max="3600" value="100">
+            <div class="slider-val" id="speedVal">100x</div>
+        </div>
+        <div class="control-group full-width checkbox-group">
+            <input type="checkbox" id="showDecimal" checked>
+            <label for="showDecimal" style="margin-bottom: 0;">显示小数点后两位</label>
+        </div>
+        
+        <div class="buttons">
+            <button id="startBtn">开始放电</button>
+            <button id="pauseBtn">暂停</button>
+            <button id="resetBtn">重置</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 状态变量
+    let isDischarging = false;
+    let currentPct = 80;
+    let lastTimestamp = 0;
+    let animationFrameId = null;
+    let showDecimal = true; // 控制是否显示小数点
+
+    // DOM 元素获取
+    const batteryLevel = document.getElementById('batteryLevel');
+    const batteryText = document.getElementById('batteryText');
+    const dischargingIcon = document.getElementById('dischargingIcon');
+    const stageText = document.getElementById('stageText');
+    const currentPowerText = document.getElementById('currentPowerText');
+    const timeRemainText = document.getElementById('timeRemainText');
+    const showDecimalCheckbox = document.getElementById('showDecimal');
+    
+    const voltageInput = document.getElementById('voltage');
+    const capacityInput = document.getElementById('capacity');
+    const maxPowerInput = document.getElementById('maxPower');
+    const initialPctInput = document.getElementById('initialPct');
+    const speedInput = document.getElementById('speed');
+    const speedValText = document.getElementById('speedVal');
+
+    // 格式化数值显示（根据是否显示小数点）
+    function formatNumber(num) {
+        if (showDecimal) {
+            return num.toFixed(2);
+        } else {
+            return Math.round(num).toString();
+        }
+    }
+
+    // 初始化界面
+    function init() {
+        currentPct = parseFloat(initialPctInput.value);
+        showDecimal = showDecimalCheckbox.checked;
+        updateUI(currentPct, 0, "待机", "--");
+    }
+
+    // 格式化时间显示
+    function formatTime(seconds) {
+        if (!isFinite(seconds) || seconds < 0) return "--";
+        if (seconds === 0) return "0秒";
+        const h = Math.floor(seconds / 3600);
+        const m = Math.floor((seconds % 3600) / 60);
+        const s = Math.floor(seconds % 60);
+        
+        let str = "";
+        if (h > 0) str += h + "小时 ";
+        if (m > 0) str += m + "分钟 ";
+        if (s > 0 || str === "") str += s + "秒";
+        return str;
+    }
+
+    // 更新界面渲染
+    function updateUI(pct, power, stage, timeRemainRealSeconds) {
+        batteryLevel.style.width = pct + '%';
+        // 根据是否显示小数点来格式化电量显示
+        batteryText.innerText = formatNumber(pct) + '%';
+
+        batteryLevel.className = 'battery-level';
+        if (pct <= 20) batteryLevel.classList.add('danger');
+        else if (pct <= 50) batteryLevel.classList.add('warning');
+
+        stageText.innerText = stage;
+        // 根据是否显示小数点来格式化功率显示
+        currentPowerText.innerText = formatNumber(power) + ' W';
+        
+        if (timeRemainRealSeconds !== "--") {
+            timeRemainText.innerText = formatTime(timeRemainRealSeconds);
+        } else {
+            timeRemainText.innerText = "--";
+        }
+
+        dischargingIcon.style.display = (isDischarging && pct > 0) ? 'block' : 'none';
+    }
+
+    // 核心放电模拟循环
+    function simulationLoop(timestamp) {
+        if (!lastTimestamp) lastTimestamp = timestamp;
+        const deltaTimeSec = (timestamp - lastTimestamp) / 1000;
+        lastTimestamp = timestamp;
+
+        if (isDischarging && currentPct > 0) {
+            const V = parseFloat(voltageInput.value);
+            const mAh = parseFloat(capacityInput.value);
+            const maxW = parseFloat(maxPowerInput.value);
+            const speedMultiplier = parseFloat(speedInput.value);
+
+            // 总能量计算
+            const totalEnergyJoules = (mAh * V / 1000) * 3600;
+            let currentPower = maxW;
+            let stage = "正常放电";
+
+            // 低电量保护：电量<10%自动降低放电功率
+            if (currentPct < 10) {
+                currentPower = maxW * 0.3;
+                stage = "低电量保护";
+            }
+
+            // 消耗能量
+            const energyConsumed = currentPower * deltaTimeSec * speedMultiplier;
+            const pctReduced = (energyConsumed / totalEnergyJoules) * 100;
+            currentPct -= pctReduced;
+
+            // 放电截止
+            if (currentPct <= 0) {
+                currentPct = 0;
+                isDischarging = false;
+                stage = "已耗尽";
+                currentPower = 0;
+            }
+
+            // 剩余时间预估
+            const remainJoules = totalEnergyJoules * (currentPct / 100);
+            let estimateSeconds = remainJoules / currentPower;
+
+            updateUI(currentPct, currentPower, stage, estimateSeconds);
+        }
+
+        if (isDischarging) {
+            animationFrameId = requestAnimationFrame(simulationLoop);
+        }
+    }
+
+    // 事件监听
+    document.getElementById('startBtn').addEventListener('click', () => {
+        if (currentPct <= 0) return;
+        if (!isDischarging) {
+            isDischarging = true;
+            lastTimestamp = 0;
+            animationFrameId = requestAnimationFrame(simulationLoop);
+        }
+    });
+
+    document.getElementById('pauseBtn').addEventListener('click', () => {
+        isDischarging = false;
+        if (animationFrameId) cancelAnimationFrame(animationFrameId);
+        stageText.innerText = "已暂停";
+        dischargingIcon.style.display = 'none';
+        currentPowerText.innerText = (showDecimal ? "0.00" : "0") + " W";
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', () => {
+        isDischarging = false;
+        if (animationFrameId) cancelAnimationFrame(animationFrameId);
+        currentPct = parseFloat(initialPctInput.value);
+        updateUI(currentPct, 0, "待机", "--");
+    });
+
+    initialPctInput.addEventListener('input', () => {
+        if (!isDischarging) {
+            currentPct = parseFloat(initialPctInput.value);
+            updateUI(currentPct, 0, "待机", "--");
+        }
+    });
+
+    speedInput.addEventListener('input', () => {
+        speedValText.innerText = speedInput.value + 'x';
+    });
+
+    // 监听小数点显示开关
+    showDecimalCheckbox.addEventListener('change', () => {
+        showDecimal = showDecimalCheckbox.checked;
+        // 实时更新界面显示
+        updateUI(currentPct, 
+            isDischarging && currentPct > 0 ? parseFloat(currentPowerText.innerText) : 0, 
+            stageText.innerText, 
+            timeRemainText.innerText === "--" ? "--" : null);
+    });
+
+    init();
+</script>
+</body>
+</html>
